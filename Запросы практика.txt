@@ -1,0 +1,85 @@
+Добавление первичного ключа:
+ALTER TABLE culture_palaces_clubs
+ADD PRIMARY KEY ("data.general.id");
+
+-- Создание последовательности для уникальной колонки
+CREATE SEQUENCE culture_palaces_clubs_seq 
+START WITH 1
+INCREMENT BY 1;
+
+-- Применение последовательности к существующей колонке
+ALTER TABLE culture_palaces_clubs 
+ALTER COLUMN "data.general.id" SET DEFAULT nextval('culture_palaces_clubs_seq');
+
+-- Добавление ограничения NOT NULL для колонки name
+ALTER TABLE culture_palaces_clubs (
+ALTER COLUMN "data.general.name" SET NOT NULL;
+)
+-- Добавление ограничения NOT NULL для колонки location
+ALTER TABLE culture_palaces_clubs 
+ALTER COLUMN "data.general.locale.name" SET NOT NULL;
+
+-- Добавление ограничения UNIQUE для колонки name
+ALTER table culture_palaces_clubs
+add CONSTRAINT Unique_image unique ("data.general.image")
+
+--Удаление
+delete from Culture_data.culture_palaces_clubs
+where "data.general.locale.name" not like '%Вологодский район%'
+
+--Установка расширения
+CREATE EXTENSION
+postgis;
+
+--Добавление колонки geom
+ALTER TABLE Culture_data.culture_palaces_clubs 
+ADD COLUMN geom geometry(Point, 4326);
+
+--Преобразование в геометрию типа Point
+UPDATE "Culture_data".culture_palaces_clubs
+SET geom = ST_GeomFromGeoJSON("data.general.address.mapPosition")::geometry(Point,4326)
+WHERE "data.general.address.mapPosition" IS NOT NULL;
+
+--Создание таблицы Tags
+create table tags (
+id integer,  
+tag text unique not null, 
+count integer default 0 
+);
+
+--Вставление тегов
+insert into tags (tag, count)
+select distinct tag, COUNT(*)
+from (select jsonb_array_elements_text("data.general.tags") as tag from culture_palaces_clubs) as tags_array
+group by tag;
+
+Добавление первичного ключа в таблицу Tags:
+ALTER TABLE culture_data.tags
+ADD PRIMARY KEY ("id");
+
+--Создание таблцы многие ко многим
+CREATE TABLE m2m_culture_palaces_clubs_tags (
+    culture_palace_club_id INT NOT NULL, 
+    tag_id INT NOT NULL,
+    PRIMARY KEY (culture_palace_club_id, tag_id),
+    FOREIGN KEY (culture_palace_club_id) REFERENCES "Culture_data".culture_palaces_clubs("data.general.id"),
+    FOREIGN KEY (tag_id) REFERENCES "Culture_data".tags(id)
+);
+
+--Заполнение данными m2m_culture_palaces_clubs_tags
+INSERT INTO m2m_culture_palaces_clubs_tags (culture_palace_club_id, tag_id)
+VALUES 
+    (51594, 1),
+    (78192, 2),
+    (78196, 3),
+    (78200, 4),
+    (78232, 5),
+    (78233, 6),
+    (78236, 7),
+    (78334, 8),
+    (78356, 9),
+    (78399, 10);
+
+--Создание интекса
+create index index_culture_palace_club on m2m_culture_palaces_clubs_tags(culture_palace_club_id);
+create index index_tag on m2m_culture_palaces_clubs_tags(tag_id);
